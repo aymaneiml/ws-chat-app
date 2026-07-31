@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Chat WebSocket - Démo</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 40px auto; }
+        #chat { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: 10px; margin-bottom: 10px; }
+        .event { color: #888; font-style: italic; }
+        .message { margin: 4px 0; }
+        .message strong { color: #2a63c7; }
+        #joinForm, #messageForm { display: flex; gap: 8px; }
+        input { flex: 1; padding: 8px; }
+        button { padding: 8px 16px; }
+    </style>
+</head>
+<body>
+
+<h2>Chat WebSocket (broker simple)</h2>
+
+<div id="joinForm">
+    <input id="username" placeholder="Ton pseudo" autofocus />
+    <button onclick="connect()">Rejoindre</button>
+</div>
+
+<div id="chat" style="display:none;"></div>
+
+<form id="messageForm" style="display:none;" onsubmit="sendMessage(event)">
+    <input id="messageInput" placeholder="Ton message..." />
+    <button type="submit">Envoyer</button>
+</form>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+
+<script>
+    let stompClient = null;
+    let username = null;
+
+    function connect() {
+        username = document.getElementById('username').value.trim();
+        if (!username) return;
+
+        const socket = new SockJS('/ws');
+        stompClient = Stomp.over(socket);
+
+        stompClient.connect({}, () => {
+            document.getElementById('joinForm').style.display = 'none';
+            document.getElementById('chat').style.display = 'block';
+            document.getElementById('messageForm').style.display = 'flex';
+
+            stompClient.subscribe('/topic/public', (payload) => {
+                const message = JSON.parse(payload.body);
+                showMessage(message);
+            });
+
+            stompClient.send('/app/chat.addUser', {}, JSON.stringify({
+                type: 'JOIN',
+                sender: username
+            }));
+        });
+    }
+
+    function sendMessage(event) {
+        event.preventDefault();
+        const input = document.getElementById('messageInput');
+        const content = input.value.trim();
+        if (content && stompClient) {
+            stompClient.send('/app/chat.send', {}, JSON.stringify({
+                type: 'CHAT',
+                sender: username,
+                content: content
+            }));
+            input.value = '';
+        }
+    }
+
+    function showMessage(message) {
+        const chat = document.getElementById('chat');
+        const el = document.createElement('div');
+
+        if (message.type === 'JOIN') {
+            el.className = 'event';
+            el.textContent = `${message.sender} a rejoint le chat`;
+        } else if (message.type === 'LEAVE') {
+            el.className = 'event';
+            el.textContent = `${message.sender} a quitté le chat`;
+        } else {
+            el.className = 'message';
+            el.innerHTML = `<strong>${message.sender} :</strong> ${message.content}`;
+        }
+
+        chat.appendChild(el);
+        chat.scrollTop = chat.scrollHeight;
+    }
+</script>
+
+</body>
+</html>
